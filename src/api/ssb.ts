@@ -55,33 +55,30 @@ interface MetadataResponse {
 }
 
 export async function fetchSsbData(): Promise<SsbData> {
-  // 1. Fetch metadata to get code labels and date range
-  const metaUrl = `${BASE}/tables/${TABLE}/metadata?lang=${LANG}`;
-  const metaRes = await fetch(metaUrl);
-  if (!metaRes.ok) throw new Error(`Metadata fetch failed: ${metaRes.status}`);
-  const meta: MetadataResponse = await metaRes.json();
+  // 1. Fetch metadata for date range only — codes come from the data response
+  //    because the metadata endpoint only returns base-level codes, not the
+  //    full COICOP hierarchy (which requires the codelist parameter).
+  let firstYear = 2015;
+  let lastYear = new Date().getFullYear();
 
-  const vars: MetadataVar[] = meta.variables ?? [];
-  const dimVar = vars.find((v) => v.id === DIM);
-  const tidVar = vars.find((v) => v.id === 'Tid');
+  try {
+    const metaUrl = `${BASE}/tables/${TABLE}/metadata?lang=${LANG}`;
+    const metaRes = await fetch(metaUrl);
+    if (metaRes.ok) {
+      const meta: MetadataResponse = await metaRes.json();
+      const vars: MetadataVar[] = meta.variables ?? [];
+      const tidVar = vars.find((v) => v.id === 'Tid');
+      const firstPeriod = meta.firstPeriod ?? tidVar?.values?.[0];
+      const lastPeriod = meta.lastPeriod ?? tidVar?.values?.[tidVar?.values?.length - 1];
+      if (firstPeriod) firstYear = parseInt(firstPeriod.slice(0, 4));
+      if (lastPeriod) lastYear = parseInt(lastPeriod.slice(0, 4));
+    }
+  } catch {
+    // Non-fatal: fall back to default year range
+  }
 
-  const rawCodes: string[] = dimVar?.values ?? [];
-  const rawLabels: string[] = dimVar?.valueTexts ?? [];
-
-  const firstPeriod = meta.firstPeriod ?? tidVar?.values?.[0] ?? '2015M01';
-  const lastPeriod = meta.lastPeriod ?? tidVar?.values?.[tidVar.values!.length - 1] ?? '2025M01';
-
-  const firstYear = parseInt(firstPeriod.slice(0, 4));
-  const lastYear = parseInt(lastPeriod.slice(0, 4));
-
-  const codes: CpiCode[] = rawCodes.map((code, i) => ({
-    code,
-    label: rawLabels[i] ?? code,
-    level: codeLevel(code),
-    parentCode: parentOf(code),
-  }));
-
-  // 2. Fetch all index data in one call
+  // 2. Fetch all index data in one call using the codelist to expand all
+  //    COICOP levels (Total / Divisions / Groups / Classes).
   const fromPeriod = `${firstYear}M01`;
   const dataUrl =
     `${BASE}/tables/${TABLE}/data?lang=${LANG}` +
@@ -92,7 +89,7 @@ export async function fetchSsbData(): Promise<SsbData> {
     `&outputformat=json-stat2`;
 
   const dataRes = await fetch(dataUrl);
-  if (!dataRes.ok) throw new Error(`Data fetch failed: ${dataRes.status}`);
+  if (!dataRes.ok) throw new Error(`Datafetch feilet: ${dataRes.status} ${dataRes.statusText}`);
   const rawJson = await dataRes.json();
 
   const ds = JSONstat(rawJson).Dataset(0);
@@ -103,7 +100,30 @@ export async function fetchSsbData(): Promise<SsbData> {
   const flatValues = ds.value;
   const nTime = timeIds.length;
 
-  // Compute annual averages per code
+  if (groupIds.length === 0) {
+    throw new Error('SSB-responsen inneholdt ingen varekoder. Sjekk API-tilgang.');
+  }
+
+  // 3. Build codes from the data response — this has ALL levels because the
+  //    codelist expansion is applied, unlike the metadata endpoint.
+  const codes: CpiCode[] = groupIds.map((code) => {
+    const cat = groupDim.Category(code);
+    return {
+      code,
+      label: cat?.label ?? code,
+      level: codeLevel(code),
+      parentCode: parentOf(code),
+    };
+  });
+
+  // Derive lastYear from the time dimension if metadata gave no useful value
+  if (timeIds.length > 0) {
+    const lastPeriodFromData = timeIds[timeIds.length - 1];
+    const yearFromData = parseInt(lastPeriodFromData.slice(0, 4));
+    if (yearFromData > lastYear) lastYear = yearFromData;
+  }
+
+  // 4. Compute annual averages per code
   const annualIndex: Record<string, Record<number, number>> = {};
   const annualCount: Record<string, Record<number, number>> = {};
 
@@ -117,18 +137,17 @@ export async function fetchSsbData(): Promise<SsbData> {
       annualIndex[code][year] = (annualIndex[code][year] ?? 0) + val;
       annualCount[code][year] = (annualCount[code][year] ?? 0) + 1;
     });
-    // Convert sums to averages
     for (const y of Object.keys(annualIndex[code])) {
       const yr = Number(y);
       annualIndex[code][yr] = annualIndex[code][yr] / annualCount[code][yr];
     }
   });
 
-  // 3. National weights at division level only (fallback bundle)
-  const nationalWeights: Record<string, number> = { ...NATIONAL_WEIGHTS_DIVISION };
-
-  // Propagate division weights up to total (for reference)
-  nationalWeights['00'] = 1.0;
+  // 5. National weights at division level only (bundled fallback)
+  const nationalWeights: Record<string, number> = {
+    ...NATIONAL_WEIGHTS_DIVISION,
+    '00': 1.0,
+  };
 
   return { codes, annualIndex, firstYear, lastYear, nationalWeights };
 }
