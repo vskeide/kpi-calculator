@@ -57,7 +57,7 @@ export function PriceRankingChart({ data, level, startYear, endYear }: Props) {
     items.push({
       code: c.code,
       label: c.label,
-      shortLabel: truncate(c.label, level >= 2 ? 28 : 34),
+      shortLabel: truncate(c.label, level >= 2 ? 32 : 42),
       totalGrowthPct: (ratio - 1) * 100,
       annualGrowthPct: (Math.pow(ratio, 1 / n) - 1) * 100,
     });
@@ -69,7 +69,7 @@ export function PriceRankingChart({ data, level, startYear, endYear }: Props) {
 
   const BAR_H = level >= 2 ? 18 : 22;
   const chartHeight = items.length * BAR_H + 60;
-  const labelWidth = level >= 2 ? 200 : 220;
+  const labelWidth = level >= 2 ? 240 : 280;
 
   function barColor(growth: number): string {
     if (officialGrowthPct === null) return AT_COLOR;

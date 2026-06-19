@@ -38,7 +38,7 @@ export function BasketComparisonChart({ basketItems }: Props) {
           <YAxis
             type="category"
             dataKey="label"
-            width={160}
+            width={280}
             tick={{ fontSize: 12 }}
           />
           <Tooltip
