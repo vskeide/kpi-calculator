@@ -57,6 +57,10 @@ const LEVEL_LABELS: Record<GranularityLevel, string> = {
   3: 'Full detaljering',
 };
 
+// Shared grid column definition — header and every data row use this same string
+// so all columns stay perfectly aligned without a real <table>.
+const TABLE_COLS = '38px 1fr 174px 56px 80px 30px 54px';
+
 function btn(active: boolean) {
   return {
     padding: '6px 14px',
@@ -271,7 +275,7 @@ export function InputPanel({ state, data, onChange, onCopyLink }: Props) {
               display: 'flex',
               alignItems: 'center',
               gap: 12,
-              marginBottom: 8,
+              marginBottom: 10,
               flexWrap: 'wrap',
             }}
           >
@@ -299,83 +303,228 @@ export function InputPanel({ state, data, onChange, onCopyLink }: Props) {
             )}
           </div>
 
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))',
-              gap: 6,
-            }}
-          >
-            {selectedCodes.map((c) => {
+          {/* Column-aligned table using CSS grid */}
+          <div style={{ overflowX: 'auto' }}>
+
+            {/* Header row */}
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: TABLE_COLS,
+                alignItems: 'end',
+                borderBottom: '2px solid #d0d0d0',
+                paddingBottom: 4,
+                marginBottom: 1,
+                userSelect: 'none',
+              }}
+            >
+              {/* Code col — no header text */}
+              <div />
+
+              {/* Kategori */}
+              <div style={{ fontSize: 12, fontWeight: 600, color: '#555', paddingLeft: 2 }}>
+                Kategori
+              </div>
+
+              {/* Prisendring — tinted to match cell background */}
+              <div
+                style={{
+                  fontSize: 12,
+                  fontWeight: 600,
+                  color: '#4a6741',
+                  background: '#eaf2e6',
+                  borderRadius: '4px 4px 0 0',
+                  padding: '4px 8px 2px',
+                  textAlign: 'right',
+                  lineHeight: 1.3,
+                }}
+              >
+                Prisendring{' '}
+                <span
+                  style={{ cursor: 'help', color: '#7aaa70', fontWeight: 400, fontSize: 11 }}
+                  title={`Kor mykje denne kategorien har auka i pris over perioden ${startYear}–${endYear}. Totalt og annualisert (p.a.). Raud = over samla KPI, grøn = under.`}
+                >
+                  ⓘ
+                </span>
+                <div style={{ fontSize: 10, fontWeight: 400, color: '#7aaa70' }}>
+                  tot. &amp; p.a.
+                </div>
+              </div>
+
+              {/* National reference */}
+              <div
+                style={{
+                  fontSize: 11,
+                  fontWeight: 600,
+                  color: '#bbb',
+                  textAlign: 'right',
+                  paddingRight: 4,
+                  lineHeight: 1.3,
+                }}
+                title="Nasjonale referansevekter (SSB 2024-basket)"
+              >
+                Ref.
+                <div style={{ fontSize: 9, fontWeight: 400 }}>nasjonal</div>
+              </div>
+
+              {/* Din andel input header */}
+              <div
+                style={{
+                  fontSize: 12,
+                  fontWeight: 600,
+                  color: '#274247',
+                  textAlign: 'right',
+                  paddingRight: 4,
+                  lineHeight: 1.3,
+                }}
+              >
+                Din andel{' '}
+                <span
+                  style={{ cursor: 'help', color: '#888', fontWeight: 400, fontSize: 11 }}
+                  title="Kor stor del av forbruket ditt som går til denne kategorien. Skriv inn i valt eining (% eller NOK/mnd)."
+                >
+                  ⓘ
+                </span>
+              </div>
+
+              {/* Unit col */}
+              <div />
+
+              {/* Computed share */}
+              <div
+                style={{
+                  fontSize: 11,
+                  fontWeight: 600,
+                  color: '#aaa',
+                  textAlign: 'right',
+                  paddingRight: 4,
+                }}
+              >
+                {sumOk ? 'Andel' : ''}
+              </div>
+            </div>
+
+            {/* Data rows */}
+            {selectedCodes.map((c, idx) => {
               const natShare = data?.nationalWeights[c.code];
               const pg = priceGrowthByCode[c.code];
               const pgColor = pg ? growthColor(pg.total, officialGrowthPct) : '#bbb';
+              const rowBg = idx % 2 === 0 ? '#fff' : '#f9f9f9';
               return (
                 <div
                   key={c.code}
                   style={{
-                    display: 'flex',
+                    display: 'grid',
+                    gridTemplateColumns: TABLE_COLS,
                     alignItems: 'center',
-                    gap: 8,
-                    background: '#fff',
-                    border: '1px solid #e8e8e8',
-                    borderRadius: 4,
-                    padding: '6px 10px',
+                    background: rowBg,
+                    borderBottom: '1px solid #efefef',
+                    minHeight: 32,
                   }}
                 >
+                  {/* Code */}
                   <span
                     style={{
-                      fontSize: 11,
-                      color: '#888',
+                      fontSize: 10,
+                      color: '#bbb',
                       fontFamily: 'monospace',
-                      minWidth: 30,
+                      paddingLeft: 2,
+                      whiteSpace: 'nowrap',
                     }}
                   >
                     {c.code}
                   </span>
+
+                  {/* Label — flex:1 equivalent, gets all leftover space */}
                   <span
-                    style={{ fontSize: 13, flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
+                    style={{
+                      fontSize: 13,
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                      whiteSpace: 'nowrap',
+                      paddingLeft: 2,
+                      paddingRight: 10,
+                    }}
                     title={c.label}
                   >
                     {c.label}
                   </span>
-                  {pg ? (
+
+                  {/* Prisendring — read-only display column, tinted */}
+                  <div
+                    style={{
+                      background: '#eaf2e6',
+                      padding: '3px 8px',
+                      alignSelf: 'stretch',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'flex-end',
+                    }}
+                    title={
+                      pg
+                        ? `Totalt: ${fmtNum(pg.total, 1)}%, Annualisert: ${fmtNum(pg.annual, 1)}% p.a.`
+                        : ''
+                    }
+                  >
                     <span
                       style={{
                         fontSize: 11,
                         color: pgColor,
                         fontWeight: 600,
                         whiteSpace: 'nowrap',
-                        minWidth: 140,
-                        textAlign: 'right',
                       }}
-                      title={`Totalt: ${fmtNum(pg.total, 1)}%, Annualisert: ${fmtNum(pg.annual, 1)}% p.a.`}
                     >
-                      {fmtGrowthLabel(pg.total, pg.annual)}
+                      {pg ? fmtGrowthLabel(pg.total, pg.annual) : '–'}
                     </span>
-                  ) : (
-                    <span style={{ fontSize: 11, color: '#bbb', minWidth: 140, textAlign: 'right' }}>–</span>
-                  )}
-                  {natShare !== undefined && (
-                    <span style={{ fontSize: 11, color: '#aaa', minWidth: 38, textAlign: 'right' }}>
-                      ({fmtNum(natShare * 100)}%)
-                    </span>
-                  )}
+                  </div>
+
+                  {/* National reference weight */}
+                  <span
+                    style={{
+                      fontSize: 11,
+                      color: '#ccc',
+                      textAlign: 'right',
+                      paddingRight: 4,
+                      whiteSpace: 'nowrap',
+                    }}
+                  >
+                    {natShare !== undefined ? `${fmtNum(natShare * 100, 1)}%` : ''}
+                  </span>
+
+                  {/* Weight input */}
                   <input
                     type="number"
                     min={0}
                     step={inputMode === 'pct' ? 1 : 500}
                     value={weights[c.code] ?? ''}
-                    placeholder={inputLabel}
+                    placeholder="0"
                     onChange={(e) => setWeight(c.code, e.target.value)}
-                    style={{ width: 70, textAlign: 'right', fontSize: 13 }}
+                    style={{
+                      width: '100%',
+                      textAlign: 'right',
+                      fontSize: 13,
+                      boxSizing: 'border-box',
+                      padding: '3px 4px',
+                    }}
                   />
-                  <span style={{ fontSize: 12, color: '#888', minWidth: 22 }}>{inputLabel}</span>
-                  {sumOk && (
-                    <span style={{ fontSize: 11, color: '#888', minWidth: 38, textAlign: 'right' }}>
-                      {fmtPct(shares[c.code] ?? 0, false)}
-                    </span>
-                  )}
+
+                  {/* Unit label */}
+                  <span style={{ fontSize: 11, color: '#888', paddingLeft: 4, whiteSpace: 'nowrap' }}>
+                    {inputLabel}
+                  </span>
+
+                  {/* Computed share % */}
+                  <span
+                    style={{
+                      fontSize: 11,
+                      color: '#888',
+                      textAlign: 'right',
+                      paddingRight: 4,
+                      whiteSpace: 'nowrap',
+                    }}
+                  >
+                    {sumOk ? fmtPct(shares[c.code] ?? 0, false) : ''}
+                  </span>
                 </div>
               );
             })}
