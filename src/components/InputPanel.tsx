@@ -3,6 +3,46 @@ import type { AppState, CpiCode, GranularityLevel, SsbData } from '../types';
 import { codesAtLevel, computeShares } from '../utils/calculations';
 import { fmtNum, fmtPct } from '../utils/formatters';
 
+interface PriceGrowth {
+  total: number;
+  annual: number;
+}
+
+function computePriceGrowth(
+  codes: CpiCode[],
+  annualIndex: Record<string, Record<number, number>>,
+  y0: number,
+  y1: number,
+): Record<string, PriceGrowth> {
+  if (y1 <= y0) return {};
+  const n = y1 - y0;
+  const out: Record<string, PriceGrowth> = {};
+  for (const c of codes) {
+    const I0 = annualIndex[c.code]?.[y0];
+    const I1 = annualIndex[c.code]?.[y1];
+    if (!I0 || !I1) continue;
+    const ratio = I1 / I0;
+    out[c.code] = {
+      total: (ratio - 1) * 100,
+      annual: (Math.pow(ratio, 1 / n) - 1) * 100,
+    };
+  }
+  return out;
+}
+
+function growthColor(growth: number, officialGrowth: number | null): string {
+  if (officialGrowth === null) return '#888';
+  const diff = growth - officialGrowth;
+  if (diff > 0.5) return '#c0392b';
+  if (diff < -0.5) return '#1a9d49';
+  return '#888';
+}
+
+function fmtGrowthLabel(total: number, annual: number): string {
+  const s = (v: number) => (v >= 0 ? '+' : '') + fmtNum(v, 1) + '%';
+  return `${s(total)} tot. (${s(annual)} p.a.)`;
+}
+
 interface Props {
   state: AppState;
   data: SsbData | null;
@@ -55,6 +95,19 @@ export function InputPanel({ state, data, onChange, onCopyLink }: Props) {
   );
 
   const sumOk = inputMode === 'pct' ? Math.abs(weightTotal - 100) < 0.5 : weightTotal > 0;
+
+  const officialGrowthPct = useMemo((): number | null => {
+    if (!data || endYear <= startYear) return null;
+    const I0 = data.annualIndex['00']?.[startYear];
+    const I1 = data.annualIndex['00']?.[endYear];
+    if (!I0 || !I1) return null;
+    return (I1 / I0 - 1) * 100;
+  }, [data, startYear, endYear]);
+
+  const priceGrowthByCode = useMemo(
+    () => (data ? computePriceGrowth(selectedCodes, data.annualIndex, startYear, endYear) : {}),
+    [data, selectedCodes, startYear, endYear],
+  );
 
   function setWeight(code: string, val: string) {
     const num = parseFloat(val.replace(',', '.'));
@@ -255,6 +308,8 @@ export function InputPanel({ state, data, onChange, onCopyLink }: Props) {
           >
             {selectedCodes.map((c) => {
               const natShare = data?.nationalWeights[c.code];
+              const pg = priceGrowthByCode[c.code];
+              const pgColor = pg ? growthColor(pg.total, officialGrowthPct) : '#bbb';
               return (
                 <div
                   key={c.code}
@@ -284,6 +339,23 @@ export function InputPanel({ state, data, onChange, onCopyLink }: Props) {
                   >
                     {c.label}
                   </span>
+                  {pg ? (
+                    <span
+                      style={{
+                        fontSize: 11,
+                        color: pgColor,
+                        fontWeight: 600,
+                        whiteSpace: 'nowrap',
+                        minWidth: 140,
+                        textAlign: 'right',
+                      }}
+                      title={`Totalt: ${fmtNum(pg.total, 1)}%, Annualisert: ${fmtNum(pg.annual, 1)}% p.a.`}
+                    >
+                      {fmtGrowthLabel(pg.total, pg.annual)}
+                    </span>
+                  ) : (
+                    <span style={{ fontSize: 11, color: '#bbb', minWidth: 140, textAlign: 'right' }}>–</span>
+                  )}
                   {natShare !== undefined && (
                     <span style={{ fontSize: 11, color: '#aaa', minWidth: 38, textAlign: 'right' }}>
                       ({fmtNum(natShare * 100)}%)

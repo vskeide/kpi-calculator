@@ -6,6 +6,7 @@ import { ContributionsChart } from './components/ContributionsChart';
 import { Footer } from './components/Footer';
 import { IndexChart } from './components/IndexChart';
 import { InputPanel } from './components/InputPanel';
+import { PriceRankingChart } from './components/PriceRankingChart';
 import { SummaryCards } from './components/SummaryCards';
 import { useUrlState } from './hooks/useUrlState';
 import type { SsbData } from './types';
@@ -118,6 +119,12 @@ export default function App() {
               <BuyingPowerChart yearPoints={result.yearPoints} />
               <ContributionsChart contributions={result.contributions} />
               <BasketComparisonChart basketItems={result.basketItems} />
+              <PriceRankingChart
+                data={data!}
+                level={state.level}
+                startYear={state.startYear}
+                endYear={state.endYear}
+              />
             </div>
           ) : (
             <div
